@@ -30,5 +30,16 @@ it('invalidates cached Radarr service details on save and delete even without su
 
 it('refreshes collection eligibility after request or blocklist changes', () => {
   const source = readFileSync('src/components/TitleCard/index.tsx', 'utf8');
-  assert.ok((source.match(/refreshCollection\(\)/g) ?? []).length >= 3);
+  assert.match(
+    source,
+    /setCurrentStatus\(MediaStatus\.BLOCKLISTED\);\s*if \(priority && mediaType === 'collection'\) refreshCollection\(\);/
+  );
+  assert.match(
+    source,
+    /axios\.delete\(`\/api\/v1\/blocklist\/collection\/\$\{id\}`\);\s*if \(priority && res\.status === 204\) refreshCollection\(\);/
+  );
+  assert.match(
+    source,
+    /if \(requestPriorityMode && mediaType === 'collection'\)\s*mutate\(`\/api\/v1\/collection\/\$\{id\}`\);/
+  );
 });

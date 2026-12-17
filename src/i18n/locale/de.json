@@ -385,6 +385,7 @@
   "components.RequestModal.requestadmin": "Diese Anfrage wird automatisch genehmigt.",
   "components.RequestModal.requestcancelled": "Anfrage für <strong>{title}</strong> abgebrochen.",
   "components.RequestModal.requestcollection4ktitle": "Sammlung in 4K anfragen",
+  "components.RequestModal.requestcollectionstandardtitle": "Sammlung anfragen (Standard)",
   "components.RequestModal.requestcollectiontitle": "Sammlung anfragen",
   "components.RequestModal.requestedited": "Anfrage für <strong>{title}</strong> erfolgreich bearbeitet!",
   "components.RequestModal.requesterror": "Beim Senden der Anfrage ist etwas schief gelaufen.",

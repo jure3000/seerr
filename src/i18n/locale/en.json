@@ -590,6 +590,7 @@
   "components.RequestModal.requestadmin": "This request will be approved automatically.",
   "components.RequestModal.requestcancelled": "Request for <strong>{title}</strong> canceled.",
   "components.RequestModal.requestcollection4ktitle": "Request Collection in 4K",
+  "components.RequestModal.requestcollectionstandardtitle": "Request Collection (Standard)",
   "components.RequestModal.requestcollectiontitle": "Request Collection",
   "components.RequestModal.requestedited": "Request for <strong>{title}</strong> edited successfully!",
   "components.RequestModal.requesterror": "Something went wrong while submitting the request.",
