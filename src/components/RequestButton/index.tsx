@@ -70,6 +70,7 @@ const RequestButton = ({
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [showRequest4kModal, setShowRequest4kModal] = useState(false);
   const [editRequest, setEditRequest] = useState(false);
+  const [requestPriorityMode, setRequestPriorityMode] = useState(false);
 
   // All pending requests
   const activeRequests = media?.requests.filter(
@@ -139,6 +140,7 @@ const RequestButton = ({
         id: 'active-request',
         text: intl.formatMessage(messages.viewrequest),
         action: () => {
+          setRequestPriorityMode(false);
           setEditRequest(true);
           setShowRequestModal(true);
         },
@@ -209,6 +211,7 @@ const RequestButton = ({
         id: 'active-4k-request',
         text: intl.formatMessage(messages.viewrequest4k),
         action: () => {
+          setRequestPriorityMode(false);
           setEditRequest(true);
           setShowRequest4kModal(true);
         },
@@ -306,6 +309,7 @@ const RequestButton = ({
       ),
       action: () => {
         setEditRequest(false);
+        setRequestPriorityMode(!!movieActions);
         setShowRequestModal(true);
       },
       svg: <ArrowDownTrayIcon />,
@@ -355,6 +359,7 @@ const RequestButton = ({
       text: intl.formatMessage(globalMessages.request4k),
       action: () => {
         setEditRequest(false);
+        setRequestPriorityMode(!!movieActions);
         setShowRequest4kModal(true);
       },
       svg: <ArrowDownTrayIcon />,
@@ -385,7 +390,7 @@ const RequestButton = ({
   if (movieActions?.[0] === '4k') requestButtons.reverse();
   const [buttonOne, ...others] = [...buttons, ...requestButtons];
 
-  if (!buttonOne) {
+  if (!buttonOne && !showRequestModal && !showRequest4kModal) {
     return null;
   }
 
@@ -395,6 +400,7 @@ const RequestButton = ({
         tmdbId={tmdbId}
         show={showRequestModal}
         type={mediaType}
+        showResolution={requestPriorityMode}
         editRequest={editRequest ? activeRequest : undefined}
         onComplete={() => {
           onUpdate();
@@ -406,6 +412,7 @@ const RequestButton = ({
         tmdbId={tmdbId}
         show={showRequest4kModal}
         type={mediaType}
+        showResolution={requestPriorityMode}
         editRequest={editRequest ? active4kRequest : undefined}
         is4k
         onComplete={() => {
@@ -414,28 +421,30 @@ const RequestButton = ({
         }}
         onCancel={() => setShowRequest4kModal(false)}
       />
-      <ButtonWithDropdown
-        text={
-          <>
-            {buttonOne.svg}
-            <span>{buttonOne.text}</span>
-          </>
-        }
-        onClick={buttonOne.action}
-        className="ml-2"
-      >
-        {others && others.length > 0
-          ? others.map((button) => (
-              <ButtonWithDropdown.Item
-                onClick={button.action}
-                key={`request-option-${button.id}`}
-              >
-                {button.svg}
-                <span>{button.text}</span>
-              </ButtonWithDropdown.Item>
-            ))
-          : null}
-      </ButtonWithDropdown>
+      {buttonOne && (
+        <ButtonWithDropdown
+          text={
+            <>
+              {buttonOne.svg}
+              <span>{buttonOne.text}</span>
+            </>
+          }
+          onClick={buttonOne.action}
+          className="ml-2"
+        >
+          {others && others.length > 0
+            ? others.map((button) => (
+                <ButtonWithDropdown.Item
+                  onClick={button.action}
+                  key={`request-option-${button.id}`}
+                >
+                  {button.svg}
+                  <span>{button.text}</span>
+                </ButtonWithDropdown.Item>
+              ))
+            : null}
+        </ButtonWithDropdown>
+      )}
     </>
   );
 };

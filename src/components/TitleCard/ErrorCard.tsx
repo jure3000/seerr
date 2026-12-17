@@ -1,5 +1,5 @@
-import {recentKey} from '@app/hooks/useMovieRequestPriority';
 import Button from '@app/components/Common/Button';
+import { recentKey } from '@app/hooks/useMovieRequestPriority';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';

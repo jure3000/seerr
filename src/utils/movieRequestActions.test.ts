@@ -38,6 +38,69 @@ it('chooses a collection alternate when primary is not eligible for any part', (
   );
 });
 
+it('orders collection resolutions and excludes missing defaults or permission', () => {
+  const parts = [{ status: S.UNKNOWN, status4k: S.UNKNOWN }];
+  assert.deepEqual(
+    getCollectionRequestActions('4k', () => true, true, parts, [
+      '4k',
+      'standard',
+    ]),
+    ['4k', 'standard']
+  );
+  assert.deepEqual(
+    getCollectionRequestActions('standard', () => true, true, parts, [
+      '4k',
+      'standard',
+    ]),
+    ['standard', '4k']
+  );
+  assert.deepEqual(
+    getCollectionRequestActions('standard', () => true, true, parts, ['4k']),
+    ['4k']
+  );
+  assert.deepEqual(
+    getCollectionRequestActions('4k', () => true, true, parts, ['standard']),
+    ['standard']
+  );
+  assert.deepEqual(
+    getCollectionRequestActions('4k', () => true, false, parts, [
+      '4k',
+      'standard',
+    ]),
+    ['standard']
+  );
+  const standardOnly = (permissions: Permission[]) =>
+    !permissions.includes(Permission.REQUEST_4K);
+  assert.deepEqual(
+    getCollectionRequestActions('4k', standardOnly, true, parts, [
+      '4k',
+      'standard',
+    ]),
+    ['standard']
+  );
+  assert.deepEqual(
+    getCollectionRequestActions(
+      '4k',
+      () => true,
+      true,
+      [
+        { status: S.BLOCKLISTED, status4k: S.UNKNOWN },
+        { status: S.AVAILABLE, status4k: S.PROCESSING },
+        {
+          status: S.PENDING,
+          status4k: S.PENDING,
+          requests: [
+            { is4k: false, status: R.PENDING },
+            { is4k: true, status: R.PENDING },
+          ],
+        },
+      ],
+      ['4k', 'standard']
+    ),
+    []
+  );
+});
+
 it('offers a collection resolution selectable by the stock modal even for pending status without a request', () => {
   assert.deepEqual(
     getCollectionRequestActions('4k', () => true, true, [

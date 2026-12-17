@@ -197,10 +197,13 @@ it('poster quick movie confirmation identifies the chosen resolution during fall
 it('allows failed-history confirmation and surfaces a 409 without retrying another resolution', async () => {
   const calls: unknown[] = [];
   const toasts: unknown[] = [];
+  const completions: unknown[][] = [];
   let modal: any;
   let fixtureIs4k = false;
   let fixtureRequestStatus = 4;
   let fixtureMediaStatus = 1;
+  let failRefresh = false;
+  let noMedia = false;
   const swr = (key: string) =>
     key?.includes('/quota')
       ? { data: { movie: { restricted: false, limit: 98 } } }
@@ -242,6 +245,17 @@ it('allows failed-history confirmation and surfaces a 409 without retrying anoth
       };
     if (name === 'swr')
       return { __esModule: true, default: swr, mutate: () => {} };
+    if (name === 'axios')
+      return {
+        __esModule: true,
+        default: {
+          get: async () => {
+            if (failRefresh) throw new Error('offline');
+            if (noMedia) return { data: { id: 93105 } };
+            return { data: swr('/api/v1/movie/93105').data };
+          },
+        },
+      };
     if (name === '@app/components/Common/Modal')
       return {
         __esModule: true,
@@ -297,7 +311,12 @@ it('allows failed-history confirmation and surfaces a 409 without retrying anoth
     resolver
   ).default;
   const html = renderToStaticMarkup(
-    React.createElement(Component, { tmdbId: 93105, is4k: false })
+    React.createElement(Component, {
+      tmdbId: 93105,
+      is4k: false,
+      showResolution: true,
+      onComplete: (...args: unknown[]) => completions.push(args),
+    })
   );
   assert.doesNotMatch(html, /disabled/);
   await modal.onOk();
@@ -306,15 +325,38 @@ it('allows failed-history confirmation and surfaces a 409 without retrying anoth
   assert.equal((calls[0] as any[])[1].mediaId, 93105);
   assert.equal(toasts.length, 1);
   assert.equal((toasts[0] as any[])[1].appearance, 'error');
+  assert.equal(completions[0][0], 1);
+  assert.deepEqual((completions[0][1] as any).requests, [
+    { is4k: false, status: 4 },
+  ]);
   fixtureIs4k = true;
   renderToStaticMarkup(
-    React.createElement(Component, { tmdbId: 93105, is4k: true })
+    React.createElement(Component, {
+      tmdbId: 93105,
+      is4k: true,
+      showResolution: true,
+      onComplete: (...args: unknown[]) => completions.push(args),
+    })
   );
   assert.equal(modal.okDisabled, false);
   await modal.onOk();
   assert.equal(calls.length, 2);
   assert.equal((calls[1] as any[])[1].is4k, true);
   assert.equal(toasts.length, 2);
+  assert.equal(completions[1][0], 1);
+  assert.deepEqual((completions[1][1] as any).requests, [
+    { is4k: true, status: 4 },
+  ]);
+  failRefresh = true;
+  await modal.onOk();
+  assert.equal(calls.length, 3);
+  assert.deepEqual(completions[2], [undefined, undefined]);
+  assert.equal((toasts[2] as any[])[1].appearance, 'error');
+  failRefresh = false;
+  noMedia = true;
+  await modal.onOk();
+  assert.equal(calls.length, 4);
+  assert.deepEqual(completions[3], [1, null]);
   // Stock modal eligibility does not inspect media or request status.
   for (fixtureIs4k of [false, true]) {
     for (fixtureMediaStatus of [1, 2, 3, 4, 5, 6, 7]) {
@@ -620,7 +662,10 @@ it('collection quick confirmation identifies the resolution and sends that resol
     const html = renderToStaticMarkup(
       React.createElement(Component, { tmdbId: 55, is4k, showResolution: true })
     );
-    assert.match(html, is4k ? /Request Collection in 4K/ : /Request Standard/);
+    assert.match(
+      html,
+      is4k ? /Request Collection in 4K/ : /Request Collection \(Standard\)/
+    );
     assert.ok(modal);
     await modal.onOk();
     assert.deepEqual(calls, [

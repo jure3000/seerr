@@ -3,6 +3,7 @@ import MovieRequestModal from '@app/components/RequestModal/MovieRequestModal';
 import TvRequestModal from '@app/components/RequestModal/TvRequestModal';
 import { Transition } from '@headlessui/react';
 import type { MediaStatus } from '@server/constants/media';
+import type Media from '@server/entity/Media';
 import type { MediaRequest } from '@server/entity/MediaRequest';
 import type { NonFunctionProperties } from '@server/interfaces/api/common';
 
@@ -13,7 +14,10 @@ interface RequestModalProps {
   is4k?: boolean;
   showResolution?: boolean;
   editRequest?: NonFunctionProperties<MediaRequest>;
-  onComplete?: (newStatus: MediaStatus) => void;
+  onComplete?: (
+    newStatus: MediaStatus | undefined,
+    media?: Media | null
+  ) => void;
   onCancel?: () => void;
   onUpdating?: (isUpdating: boolean) => void;
 }

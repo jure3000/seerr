@@ -4,6 +4,8 @@ In Settings → Services edit each Radarr. Each category (standard or 4K) keeps 
 
 Admin Radarr POST/PUT: `requestPriority` is `primary`, `secondary` or `unspecified`. Missing on creation means unspecified. PUT omission preserves a saved role; send `unspecified` to clear. Roles must be unique and on distinct default categories. A single server, secondary alone, absent roles or an invalid set produce no effective preference. With multiple instances primary alone is effective; secondary remains null, not inferred. No database changes.
 
+Primary orders eligible movie actions; it does not select a profile or establish resolution availability. Secondary explicitly records the intended alternative resolution. With only two resolution categories, an eligible unspecified opposite category is ordered the same way as an explicitly secondary category, but the API reports `secondary: null` when no secondary is configured. Secondary does not retry, switch services, offer an unconfigured resolution, or override permissions, quotas, approval, advanced request choices or independent availability.
+
 ## Client handoff
 
 `GET /api/v1/service/movie-request-priority` uses normal Seerr authentication (session cookie or server-side X-API-Key; never distribute an administrator key to clients). Unauthenticated: 401 at the OpenAPI boundary; 403 if rejected by the router. Read only. No hostnames, IDs or keys. Example 200 bodies:

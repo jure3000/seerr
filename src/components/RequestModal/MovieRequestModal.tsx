@@ -3,12 +3,12 @@ import Modal from '@app/components/Common/Modal';
 import type { RequestOverrides } from '@app/components/RequestModal/AdvancedRequester';
 import AdvancedRequester from '@app/components/RequestModal/AdvancedRequester';
 import QuotaDisplay from '@app/components/RequestModal/QuotaDisplay';
-import useMovieRequestPriority from '@app/hooks/useMovieRequestPriority';
 import useToasts from '@app/hooks/useToasts';
 import { useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { MediaRequestStatus, MediaStatus } from '@server/constants/media';
+import { MediaStatus } from '@server/constants/media';
+import type Media from '@server/entity/Media';
 import type { MediaRequest } from '@server/entity/MediaRequest';
 import type { NonFunctionProperties } from '@server/interfaces/api/common';
 import type { QuotaResponse } from '@server/interfaces/api/userInterfaces';
@@ -18,7 +18,10 @@ import axios from 'axios';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR, { mutate } from 'swr';
-import { sendMovieRequest } from './sendMovieRequest';
+import {
+  handlePriorityMovieRequest,
+  sendMovieRequest,
+} from './sendMovieRequest';
 
 const messages = defineMessages('components.RequestModal', {
   requestadmin: 'This request will be approved automatically.',
@@ -45,7 +48,10 @@ interface RequestModalProps extends React.HTMLAttributes<HTMLDivElement> {
   showResolution?: boolean;
   editRequest?: NonFunctionProperties<MediaRequest>;
   onCancel?: () => void;
-  onComplete?: (newStatus: MediaStatus) => void;
+  onComplete?: (
+    newStatus: MediaStatus | undefined,
+    media?: Media | null
+  ) => void;
   onUpdating?: (isUpdating: boolean) => void;
 }
 
@@ -58,7 +64,6 @@ const MovieRequestModal = ({
   is4k = false,
   showResolution = false,
 }: RequestModalProps) => {
-  const priority = useMovieRequestPriority();
   const submitting = useRef(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [requestOverrides, setRequestOverrides] =
@@ -90,22 +95,70 @@ const MovieRequestModal = ({
     setIsUpdating(true);
 
     try {
+      if (showResolution) {
+        let freshMedia: Media | null | undefined;
+        await handlePriorityMovieRequest({
+          is4k,
+          submit: async () =>
+            (await sendMovieRequest(data.id, is4k, requestOverrides)).data,
+          refresh: async (selected4k) => {
+            const key = `/api/v1/movie/${tmdbId}`;
+            const fresh = (await axios.get<MovieDetails>(key)).data;
+            if (!fresh || fresh.id !== tmdbId) return undefined;
+            if (!fresh.mediaInfo) {
+              freshMedia = null;
+              return MediaStatus.UNKNOWN;
+            }
+            const status = selected4k
+              ? fresh?.mediaInfo?.status4k
+              : fresh?.mediaInfo?.status;
+            if (
+              typeof status !== 'number' ||
+              MediaStatus[status] === undefined ||
+              !Array.isArray(fresh?.mediaInfo?.requests)
+            ) {
+              return undefined;
+            }
+            freshMedia = fresh.mediaInfo;
+            return status;
+          },
+          complete: (status) => onComplete?.(status, freshMedia),
+          feedback: (kind) => {
+            if (kind === 'error') {
+              addToast(intl.formatMessage(messages.requesterror), {
+                appearance: 'error',
+                autoDismiss: true,
+              });
+            } else {
+              addToast(
+                <span>
+                  {intl.formatMessage(messages.requestSuccess, {
+                    title: data.title,
+                    strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+                  })}
+                </span>,
+                { appearance: 'success', autoDismiss: true }
+              );
+            }
+          },
+        });
+        return;
+      }
       const response = await sendMovieRequest(data.id, is4k, requestOverrides);
       mutate('/api/v1/request?filter=all&take=10&sort=modified&skip=0');
       mutate('/api/v1/request/count');
 
       if (response.data) {
         if (onComplete) {
-          const approved = priority
-            ? response.data.status === MediaRequestStatus.APPROVED
-            : hasPermission(
-                is4k ? Permission.AUTO_APPROVE_4K : Permission.AUTO_APPROVE
-              ) ||
-              hasPermission(
-                is4k
-                  ? Permission.AUTO_APPROVE_4K_MOVIE
-                  : Permission.AUTO_APPROVE_MOVIE
-              );
+          const approved =
+            hasPermission(
+              is4k ? Permission.AUTO_APPROVE_4K : Permission.AUTO_APPROVE
+            ) ||
+            hasPermission(
+              is4k
+                ? Permission.AUTO_APPROVE_4K_MOVIE
+                : Permission.AUTO_APPROVE_MOVIE
+            );
           onComplete(approved ? MediaStatus.PROCESSING : MediaStatus.PENDING);
         }
         addToast(
@@ -124,11 +177,15 @@ const MovieRequestModal = ({
         autoDismiss: true,
       });
     } finally {
+      if (showResolution) {
+        mutate('/api/v1/request?filter=all&take=10&sort=modified&skip=0');
+        mutate('/api/v1/request/count');
+      }
       submitting.current = false;
       setIsUpdating(false);
     }
   }, [
-    priority,
+    showResolution,
     quotaRestricted,
     requestOverrides,
     data,
@@ -137,6 +194,7 @@ const MovieRequestModal = ({
     addToast,
     intl,
     hasPermission,
+    tmdbId,
   ]);
 
   const cancelRequest = async () => {
@@ -331,7 +389,7 @@ const MovieRequestModal = ({
           : intl.formatMessage(
               is4k
                 ? globalMessages.request4k
-                : priority || showResolution
+                : showResolution
                   ? globalMessages.requestStandard
                   : globalMessages.request
             )

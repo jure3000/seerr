@@ -36,7 +36,7 @@ const callback = (text: string, name: string) => {
   return found.getText(source);
 };
 
-it('keeps stock collection action eligibility while priority orders actions', () => {
+it('keeps stock collection eligibility for inactive priority and shares the active resolver', () => {
   const file = 'src/components/CollectionDetails/index.tsx';
   const current = readFileSync(file, 'utf8');
   const baseline = execFileSync('git', ['show', `v3.5.2:${file}`], {
@@ -45,6 +45,19 @@ it('keeps stock collection action eligibility while priority orders actions', ()
   for (const name of ['hasRequestable', 'hasRequestable4k']) {
     assert.equal(callback(current, name), callback(baseline, name), name);
   }
+  assert.match(current, /getCollectionRequestActions\(/);
+  assert.match(current, /priority\.availableResolutions/);
+  assert.match(current, /: hasRequestable;/);
+  assert.match(current, /: hasRequestable4k;/);
+  const poster = readFileSync('src/components/TitleCard/index.tsx', 'utf8');
+  assert.match(poster, /getCollectionRequestActions\(/);
+  assert.match(poster, /priority\.availableResolutions/);
+  assert.match(current, /showResolution=\{requestPriorityMode\}/);
+  assert.match(poster, /showResolution=\{requestPriorityMode\}/);
+  assert.match(current, /setRequestPriorityMode\(!!priorityActions\)/);
+  assert.match(current, /setIs4k\(firstIs4k\)/);
+  assert.match(current, /setIs4k\(!firstIs4k\)/);
+  assert.match(readFileSync(path, 'utf8'), /Request Collection \(Standard\)/);
 });
 
 it('retains the stock collection route and related-media backend', () => {

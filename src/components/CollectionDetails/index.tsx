@@ -16,6 +16,7 @@ import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import ErrorPage from '@app/pages/_error';
 import defineMessages from '@app/utils/defineMessages';
+import { getCollectionRequestActions } from '@app/utils/movieRequestActions';
 import { refreshIntervalHelper } from '@app/utils/refreshIntervalHelper';
 import {
   ArrowDownTrayIcon,
@@ -54,6 +55,7 @@ const CollectionDetails = ({ collection }: CollectionDetailsProps) => {
   const { hasPermission } = useUser();
   const [requestModal, setRequestModal] = useState(false);
   const [is4k, setIs4k] = useState(false);
+  const [requestPriorityMode, setRequestPriorityMode] = useState(false);
   const [showBlocklistModal, setShowBlocklistModal] = useState(false);
   const [isBlocklistUpdating, setIsBlocklistUpdating] = useState(false);
   const { addToast } = useToasts();
@@ -238,9 +240,25 @@ const CollectionDetails = ({ collection }: CollectionDetailsProps) => {
         part.mediaInfo.status4k === MediaStatus.UNKNOWN
     ).length > 0;
 
-  const firstIs4k =
-    hasRequestable4k && (!hasRequestable || priority?.primary === '4k');
-  const standardLabel = priority
+  const priorityActions = priority
+    ? getCollectionRequestActions(
+        priority.primary,
+        hasPermission,
+        settings.currentSettings.movie4kEnabled,
+        data.parts.map((part) => part.mediaInfo),
+        priority.availableResolutions
+      )
+    : null;
+  const canRequest = priorityActions
+    ? priorityActions.includes('standard')
+    : hasRequestable;
+  const canRequest4k = priorityActions
+    ? priorityActions.includes('4k')
+    : hasRequestable4k;
+  const firstIs4k = priorityActions
+    ? priorityActions[0] === '4k'
+    : hasRequestable4k && !hasRequestable;
+  const standardLabel = priorityActions
     ? messages.requestcollectionstandard
     : messages.requestcollection;
   const blocklistVisibility = hasPermission(
@@ -316,6 +334,7 @@ const CollectionDetails = ({ collection }: CollectionDetailsProps) => {
         show={requestModal}
         type="collection"
         is4k={is4k}
+        showResolution={requestPriorityMode}
         onComplete={() => {
           revalidate();
           setRequestModal(false);
@@ -439,12 +458,13 @@ const CollectionDetails = ({ collection }: CollectionDetailsProps) => {
                 </Button>
               </Tooltip>
             ))}
-          {(hasRequestable || hasRequestable4k) && (
+          {(canRequest || canRequest4k) && (
             <ButtonWithDropdown
               buttonType="primary"
               onClick={() => {
                 setRequestModal(true);
                 setIs4k(firstIs4k);
+                setRequestPriorityMode(!!priorityActions);
               }}
               text={
                 <>
@@ -457,12 +477,13 @@ const CollectionDetails = ({ collection }: CollectionDetailsProps) => {
                 </>
               }
             >
-              {hasRequestable && hasRequestable4k && (
+              {canRequest && canRequest4k && (
                 <ButtonWithDropdown.Item
                   buttonType="primary"
                   onClick={() => {
                     setRequestModal(true);
                     setIs4k(!firstIs4k);
+                    setRequestPriorityMode(!!priorityActions);
                   }}
                 >
                   <ArrowDownTrayIcon />

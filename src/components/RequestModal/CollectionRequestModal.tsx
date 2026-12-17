@@ -23,6 +23,7 @@ const messages = defineMessages('components.RequestModal', {
   requestadmin: 'This request will be approved automatically.',
   requestSuccess: '<strong>{title}</strong> requested successfully!',
   requestcollectiontitle: 'Request Collection',
+  requestcollectionstandardtitle: 'Request Collection (Standard)',
   requestcollection4ktitle: 'Request Collection in 4K',
   requesterror: 'Something went wrong while submitting the request.',
   selectmovies: 'Select Movie(s)',
@@ -274,7 +275,7 @@ const CollectionRequestModal = ({
         is4k
           ? messages.requestcollection4ktitle
           : showResolution
-            ? globalMessages.requestStandard
+            ? messages.requestcollectionstandardtitle
             : messages.requestcollectiontitle
       )}
       subTitle={data?.name}

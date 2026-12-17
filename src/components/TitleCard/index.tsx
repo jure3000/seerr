@@ -92,7 +92,9 @@ const TitleCard = ({
   const [isUpdating, setIsUpdating] = useState(false);
   const [currentStatus, setCurrentStatus] = useState(status);
   const [currentStatus4k, setCurrentStatus4k] = useState(status4k);
+  const [currentRequests, setCurrentRequests] = useState(mediaInfo?.requests);
   const [request4k, setRequest4k] = useState(false);
+  const [requestPriorityMode, setRequestPriorityMode] = useState(false);
   const posterStatus = getPosterStatus(
     mediaType,
     !!priority,
@@ -120,18 +122,58 @@ const TitleCard = ({
     setCurrentStatus4k(status4k);
   }, [status4k]);
 
+  useEffect(() => {
+    setCurrentRequests(mediaInfo?.requests);
+  }, [mediaInfo?.requests]);
+
+  const applyMovieMedia = useCallback((media: Media, selected4k: boolean) => {
+    const selectedStatus = selected4k ? media.status4k : media.status;
+    if (
+      typeof selectedStatus !== 'number' ||
+      MediaStatus[selectedStatus] === undefined ||
+      !Array.isArray(media.requests)
+    ) {
+      return false;
+    }
+    if (selected4k) setCurrentStatus4k(selectedStatus);
+    else setCurrentStatus(selectedStatus);
+    setCurrentRequests((previous) => [
+      ...(previous ?? []).filter((request) => request.is4k !== selected4k),
+      ...media.requests.filter((request) => request.is4k === selected4k),
+    ]);
+    return true;
+  }, []);
+
   const requestComplete = useCallback(
-    (newStatus: MediaStatus) => {
-      if (request4k) {
-        setCurrentStatus4k(newStatus);
-      } else {
-        setCurrentStatus(newStatus);
+    (newStatus: MediaStatus | undefined, freshMedia?: Media | null) => {
+      if (newStatus !== undefined) {
+        if (request4k) {
+          setCurrentStatus4k(newStatus);
+        } else {
+          setCurrentStatus(newStatus);
+        }
+      }
+      if (requestPriorityMode && mediaType === 'movie') {
+        if (freshMedia) applyMovieMedia(freshMedia, request4k);
+        else if (freshMedia === null) {
+          setCurrentRequests((previous) =>
+            previous?.filter((request) => request.is4k !== request4k)
+          );
+        }
       }
       setShowRequestModal(false);
-      if (priority && mediaType === 'movie') mutateParent?.();
-      if (priority && mediaType === 'collection') refreshCollection();
+      if (requestPriorityMode && mediaType === 'movie') mutateParent?.();
+      if (requestPriorityMode && mediaType === 'collection')
+        mutate(`/api/v1/collection/${id}`);
     },
-    [request4k, priority, mediaType, mutateParent, refreshCollection]
+    [
+      request4k,
+      requestPriorityMode,
+      mediaType,
+      mutateParent,
+      applyMovieMedia,
+      id,
+    ]
   );
 
   const requestUpdating = useCallback(
@@ -358,7 +400,7 @@ const TitleCard = ({
             {
               status: currentStatus,
               status4k: currentStatus4k,
-              requests: mediaInfo?.requests,
+              requests: currentRequests,
             },
             priority.availableResolutions,
             'poster'
@@ -394,7 +436,7 @@ const TitleCard = ({
         tmdbId={id}
         show={showRequestModal}
         is4k={request4k}
-        showResolution
+        showResolution={requestPriorityMode}
         type={
           mediaType === 'movie'
             ? 'movie'
@@ -632,6 +674,10 @@ const TitleCard = ({
                     onClick={(e) => {
                       e.preventDefault();
                       setRequest4k(quickAction === '4k');
+                      setRequestPriorityMode(
+                        !!priority &&
+                          (mediaType === 'movie' || mediaType === 'collection')
+                      );
                       setShowRequestModal(true);
                     }}
                     className="h-7 w-full"
