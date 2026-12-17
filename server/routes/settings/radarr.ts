@@ -1,4 +1,5 @@
 import RadarrAPI from '@server/api/servarr/radarr';
+import { validPriorityEdit } from '@server/lib/moviePriority';
 import type { RadarrSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
@@ -12,10 +13,12 @@ radarrRoutes.get('/', (_req, res) => {
   res.status(200).json(settings.radarr);
 });
 
-radarrRoutes.post('/', async (req, res) => {
+radarrRoutes.post('/', async (req, res, next) => {
   const settings = getSettings();
 
   const newRadarr = req.body as RadarrSettings;
+  if (!validPriorityEdit(settings.radarr, newRadarr))
+    return next({ status: 400, message: 'Invalid Radarr request priority' });
   const lastItem = settings.radarr[settings.radarr.length - 1];
   newRadarr.id = lastItem ? lastItem.id + 1 : 0;
 
@@ -86,6 +89,17 @@ radarrRoutes.put<{ id: string }, RadarrSettings, RadarrSettings>(
     if (radarrIndex === -1) {
       return next({ status: '404', message: 'Settings instance not found' });
     }
+
+    const previous = settings.radarr[radarrIndex];
+    if (req.body.requestPriority === undefined && previous.requestPriority)
+      req.body.requestPriority = previous.requestPriority;
+    if (
+      !validPriorityEdit(
+        settings.radarr.filter((s) => s.id !== previous.id),
+        req.body
+      )
+    )
+      return next({ status: 400, message: 'Invalid Radarr request priority' });
 
     // If we are setting this as the default, clear any previous defaults for the same type first
     // ex: if is4k is true, it will only remove defaults for other servers that have is4k set to true

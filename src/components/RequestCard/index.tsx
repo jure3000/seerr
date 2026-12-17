@@ -1,3 +1,4 @@
+import {recentKey} from '@app/hooks/useMovieRequestPriority';
 import Spinner from '@app/assets/spinner.svg';
 import Badge from '@app/components/Common/Badge';
 import Button from '@app/components/Common/Button';
@@ -89,7 +90,7 @@ const RequestCardError = ({ requestData }: RequestCardErrorProps) => {
 
   const deleteRequest = async () => {
     await axios.delete(`/api/v1/media/${requestData?.media.id}`);
-    mutate('/api/v1/media?filter=allavailable&take=20&sort=mediaAdded');
+    mutate(recentKey);
     mutate('/api/v1/request?filter=all&take=10&sort=modified&skip=0');
     mutate('/api/v1/request/count');
   };

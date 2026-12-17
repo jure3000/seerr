@@ -5,11 +5,16 @@ import type {
   ServiceCommonServer,
   ServiceCommonServerWithDetails,
 } from '@server/interfaces/api/serviceInterfaces';
+import { moviePriority } from '@server/lib/moviePriority';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { Router } from 'express';
 
 const serviceRoutes = Router();
+
+serviceRoutes.get('/movie-request-priority', (_req, res) => {
+  res.json({ movieRequestPriority: moviePriority(getSettings().radarr) });
+});
 
 serviceRoutes.get('/radarr', async (req, res) => {
   const settings = getSettings();

@@ -10,6 +10,7 @@ import OverrideRuleModal from '@app/components/Settings/OverrideRule/OverrideRul
 import OverrideRuleTiles from '@app/components/Settings/OverrideRule/OverrideRuleTiles';
 import RadarrModal from '@app/components/Settings/RadarrModal';
 import SonarrModal from '@app/components/Settings/SonarrModal';
+import { priorityKey, recentKey } from '@app/hooks/useMovieRequestPriority';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { Transition } from '@headlessui/react';
@@ -253,6 +254,11 @@ const SettingsServices = () => {
       `/api/v1/settings/${deleteServerModal.type}/${deleteServerModal.serverId}`
     );
     setDeleteServerModal({ open: false, serverId: null, type: 'radarr' });
+    if (deleteServerModal.type === 'radarr') {
+      mutate('/api/v1/service/radarr', undefined, { revalidate: true });
+      mutate(priorityKey, undefined, { revalidate: true });
+      mutate(recentKey);
+    }
     revalidateRadarr();
     revalidateSonarr();
     mutate('/api/v1/settings/public');
@@ -279,11 +285,15 @@ const SettingsServices = () => {
       {editRadarrModal.open && (
         <RadarrModal
           radarr={editRadarrModal.radarr}
+          servers={radarrData ?? []}
           onClose={() => {
             if (!overrideRuleModal.open)
               setEditRadarrModal({ open: false, radarr: null });
           }}
           onSave={() => {
+            mutate('/api/v1/service/radarr', undefined, { revalidate: true });
+            mutate(priorityKey, undefined, { revalidate: true });
+            mutate(recentKey);
             revalidateRadarr();
             mutate('/api/v1/settings/public');
             setEditRadarrModal({ open: false, radarr: null });

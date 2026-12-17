@@ -86,7 +86,7 @@ const ListView = ({
                       title.mediaInfo?.watchlists?.length ?? 0
                     }
                     image={title.posterPath}
-                    status={title.mediaInfo?.status}
+                    mediaInfo={title.mediaInfo}
                     summary={title.overview}
                     title={title.title}
                     userScore={title.voteAverage}
@@ -108,7 +108,7 @@ const ListView = ({
                       title.mediaInfo?.watchlists?.length ?? 0
                     }
                     image={title.posterPath}
-                    status={title.mediaInfo?.status}
+                    mediaInfo={title.mediaInfo}
                     summary={title.overview}
                     title={title.name}
                     userScore={title.voteAverage}

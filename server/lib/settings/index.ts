@@ -1,4 +1,5 @@
 import { MediaServerType } from '@server/constants/server';
+import type { RequestPriority } from '@server/lib/moviePriority';
 import { Permission } from '@server/lib/permissions';
 import { runMigrations } from '@server/lib/settings/migrator';
 import type { AvailableLocale } from '@server/types/languages';
@@ -87,6 +88,7 @@ export interface DVRSettings {
 }
 
 export interface RadarrSettings extends DVRSettings {
+  requestPriority?: RequestPriority;
   minimumAvailability: string;
 }
 

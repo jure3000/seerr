@@ -34,6 +34,7 @@ const messages = defineMessages('components.RequestModal', {
 interface RequestModalProps extends React.HTMLAttributes<HTMLDivElement> {
   tmdbId: number;
   is4k?: boolean;
+  showResolution?: boolean;
   onCancel?: () => void;
   onComplete?: (newStatus: MediaStatus) => void;
   onUpdating?: (isUpdating: boolean) => void;
@@ -45,6 +46,7 @@ const CollectionRequestModal = ({
   tmdbId,
   onUpdating,
   is4k = false,
+  showResolution = false,
 }: RequestModalProps) => {
   const [isUpdating, setIsUpdating] = useState(false);
   const [requestOverrides, setRequestOverrides] =
@@ -271,7 +273,9 @@ const CollectionRequestModal = ({
       title={intl.formatMessage(
         is4k
           ? messages.requestcollection4ktitle
-          : messages.requestcollectiontitle
+          : showResolution
+            ? globalMessages.requestStandard
+            : messages.requestcollectiontitle
       )}
       subTitle={data?.name}
       okText={

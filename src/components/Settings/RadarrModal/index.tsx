@@ -6,6 +6,7 @@ import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { isValidURL } from '@app/utils/urlValidationHelper';
 import { Transition } from '@headlessui/react';
+import { validPriorityEdit } from '@server/lib/moviePriority';
 import type { RadarrSettings } from '@server/lib/settings';
 import axios from 'axios';
 import { Field, Formik } from 'formik';
@@ -20,6 +21,13 @@ type OptionType = {
 };
 
 const messages = defineMessages('components.Settings.RadarrModal', {
+  requestPriority: 'Request Priority',
+  priorityHelp: 'Only relevant when multiple Radarr instances are configured.',
+  unspecified: 'Unspecified',
+  primary: 'Primary',
+  secondary: 'Secondary',
+  priorityConflict:
+    'Use a unique priority on a default server. Clear any conflicting priority first.',
   createradarr: 'Add New Radarr Server',
   create4kradarr: 'Add New 4K Radarr Server',
   editradarr: 'Edit Radarr Server',
@@ -86,12 +94,18 @@ const messages = defineMessages('components.Settings.RadarrModal', {
 });
 
 interface RadarrModalProps {
+  servers: RadarrSettings[];
   radarr: RadarrSettings | null;
   onClose: () => void;
   onSave: () => void;
 }
 
-const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
+const RadarrModal = ({
+  onClose,
+  radarr,
+  servers,
+  onSave,
+}: RadarrModalProps) => {
   const intl = useIntl();
   const initialLoad = useRef(false);
   const { addToast } = useToasts();
@@ -236,6 +250,7 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
           rootFolder: radarr?.activeDirectory,
           minimumAvailability: radarr?.minimumAvailability ?? 'released',
           tags: radarr?.tags ?? [],
+          requestPriority: radarr?.requestPriority ?? 'unspecified',
           isDefault: radarr?.isDefault ?? false,
           is4k: radarr?.is4k ?? false,
           externalUrl: radarr?.externalUrl,
@@ -243,6 +258,14 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
           enableSearch: !radarr?.preventSearch,
           tagRequests: radarr?.tagRequests ?? false,
         }}
+        validate={(values) =>
+          validPriorityEdit(
+            servers.filter((s) => s.id !== radarr?.id),
+            values
+          )
+            ? {}
+            : { requestPriority: intl.formatMessage(messages.priorityConflict) }
+        }
         validationSchema={RadarrSettingsSchema}
         onSubmit={async (values) => {
           try {
@@ -260,6 +283,7 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
               activeProfileId: Number(values.activeProfileId),
               activeProfileName: profileName,
               activeDirectory: values.rootFolder,
+              requestPriority: values.requestPriority,
               is4k: values.is4k,
               minimumAvailability: values.minimumAvailability,
               tags: values.tags,
@@ -280,7 +304,10 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
 
             onSave();
           } catch {
-            // set error here
+            addToast(intl.formatMessage(globalMessages.error), {
+              appearance: 'error',
+              autoDismiss: true,
+            });
           }
         }}
       >
@@ -367,6 +394,36 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
                   </label>
                   <div className="form-input-area">
                     <Field type="checkbox" id="is4k" name="is4k" />
+                  </div>
+                </div>
+                <div className="form-row">
+                  <label htmlFor="requestPriority" className="text-label">
+                    {intl.formatMessage(messages.requestPriority)}
+                  </label>
+                  <div className="form-input-area">
+                    <div className="form-input-field">
+                      <Field
+                        as="select"
+                        id="requestPriority"
+                        name="requestPriority"
+                        aria-describedby="priorityHelp priorityError"
+                        aria-invalid={!!errors.requestPriority}
+                      >
+                        {(['unspecified', 'primary', 'secondary'] as const).map(
+                          (role) => (
+                            <option key={role} value={role}>
+                              {intl.formatMessage(messages[role])}
+                            </option>
+                          )
+                        )}
+                      </Field>
+                    </div>
+                    <span id="priorityHelp" className="label-tip text-left">
+                      {intl.formatMessage(messages.priorityHelp)}
+                    </span>
+                    <div id="priorityError" role="alert" className="error">
+                      {errors.requestPriority}
+                    </div>
                   </div>
                 </div>
                 <div className="form-row">

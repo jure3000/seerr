@@ -1,3 +1,4 @@
+import {recentKey} from '@app/hooks/useMovieRequestPriority';
 import Button from '@app/components/Common/Button';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
@@ -46,7 +47,7 @@ const ErrorCard = ({ id, tmdbId, tvdbId, type, canExpand }: ErrorCardProps) => {
       });
     });
     mutate('/api/v1/discover/watchlist');
-    mutate('/api/v1/media?filter=allavailable&take=20&sort=mediaAdded');
+    mutate(recentKey);
     mutate('/api/v1/request?filter=all&take=10&sort=modified&skip=0');
   };
 

@@ -1,9 +1,11 @@
 import ButtonWithDropdown from '@app/components/Common/ButtonWithDropdown';
 import RequestModal from '@app/components/RequestModal';
+import useMovieRequestPriority from '@app/hooks/useMovieRequestPriority';
 import useSettings from '@app/hooks/useSettings';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
+import { getMovieRequestActions } from '@app/utils/movieRequestActions';
 import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
 import {
   CheckIcon,
@@ -62,6 +64,7 @@ const RequestButton = ({
   is4kShowComplete = false,
 }: RequestButtonProps) => {
   const intl = useIntl();
+  const priority = useMovieRequestPriority();
   const settings = useSettings();
   const { user, hasPermission } = useUser();
   const [showRequestModal, setShowRequestModal] = useState(false);
@@ -267,24 +270,40 @@ const RequestButton = ({
     }
   }
 
+  const movieActions =
+    priority && mediaType === 'movie'
+      ? getMovieRequestActions(
+          priority.primary,
+          hasPermission,
+          settings.currentSettings.movie4kEnabled,
+          media,
+          priority.availableResolutions
+        )
+      : null;
+  const requestButtons: ButtonOption[] = [];
+
   // Standard request button
   if (
-    (!media ||
-      media.status === MediaStatus.UNKNOWN ||
-      (media.status === MediaStatus.DELETED && !activeRequest)) &&
-    hasPermission(
-      [
-        Permission.REQUEST,
-        mediaType === 'movie'
-          ? Permission.REQUEST_MOVIE
-          : Permission.REQUEST_TV,
-      ],
-      { type: 'or' }
-    )
+    movieActions
+      ? movieActions.includes('standard')
+      : (!media ||
+          media.status === MediaStatus.UNKNOWN ||
+          (media.status === MediaStatus.DELETED && !activeRequest)) &&
+        hasPermission(
+          [
+            Permission.REQUEST,
+            mediaType === 'movie'
+              ? Permission.REQUEST_MOVIE
+              : Permission.REQUEST_TV,
+          ],
+          { type: 'or' }
+        )
   ) {
-    buttons.push({
+    requestButtons.push({
       id: 'request',
-      text: intl.formatMessage(globalMessages.request),
+      text: intl.formatMessage(
+        movieActions ? globalMessages.requestStandard : globalMessages.request
+      ),
       action: () => {
         setEditRequest(false);
         setShowRequestModal(true);
@@ -301,7 +320,7 @@ const RequestButton = ({
     media.status !== MediaStatus.BLOCKLISTED &&
     !isShowComplete
   ) {
-    buttons.push({
+    requestButtons.push({
       id: 'request-more',
       text: intl.formatMessage(messages.requestmore),
       action: () => {
@@ -314,22 +333,24 @@ const RequestButton = ({
 
   // 4K request button
   if (
-    (!media ||
-      media.status4k === MediaStatus.UNKNOWN ||
-      (media.status4k === MediaStatus.DELETED && !active4kRequest)) &&
-    hasPermission(
-      [
-        Permission.REQUEST_4K,
-        mediaType === 'movie'
-          ? Permission.REQUEST_4K_MOVIE
-          : Permission.REQUEST_4K_TV,
-      ],
-      { type: 'or' }
-    ) &&
-    ((settings.currentSettings.movie4kEnabled && mediaType === 'movie') ||
-      (settings.currentSettings.series4kEnabled && mediaType === 'tv'))
+    movieActions
+      ? movieActions.includes('4k')
+      : (!media ||
+          media.status4k === MediaStatus.UNKNOWN ||
+          (media.status4k === MediaStatus.DELETED && !active4kRequest)) &&
+        hasPermission(
+          [
+            Permission.REQUEST_4K,
+            mediaType === 'movie'
+              ? Permission.REQUEST_4K_MOVIE
+              : Permission.REQUEST_4K_TV,
+          ],
+          { type: 'or' }
+        ) &&
+        ((settings.currentSettings.movie4kEnabled && mediaType === 'movie') ||
+          (settings.currentSettings.series4kEnabled && mediaType === 'tv'))
   ) {
-    buttons.push({
+    requestButtons.push({
       id: 'request4k',
       text: intl.formatMessage(globalMessages.request4k),
       action: () => {
@@ -349,7 +370,7 @@ const RequestButton = ({
     !is4kShowComplete &&
     settings.currentSettings.series4kEnabled
   ) {
-    buttons.push({
+    requestButtons.push({
       id: 'request-more-4k',
       text: intl.formatMessage(messages.requestmore4k),
       action: () => {
@@ -360,7 +381,9 @@ const RequestButton = ({
     });
   }
 
-  const [buttonOne, ...others] = buttons;
+  // Keep view/approve/decline ahead of new requests.
+  if (movieActions?.[0] === '4k') requestButtons.reverse();
+  const [buttonOne, ...others] = [...buttons, ...requestButtons];
 
   if (!buttonOne) {
     return null;

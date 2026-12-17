@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, beforeEach, describe, it, mock } from 'node:test';
 
+import RadarrAPI from '@server/api/servarr/radarr';
 import TheMovieDb from '@server/api/themoviedb';
 import type {
   TmdbMovieDetails,
@@ -1333,6 +1334,213 @@ describe('DELETE /request/:requestId, deleted media status restoration', () => {
 
     const updated = await mediaRepo.findOneOrFail({ where: { id: media.id } });
     assert.strictEqual(updated.status, MediaStatus.PARTIALLY_AVAILABLE);
+  });
+});
+
+describe('movie priority routing', () => {
+  const body = { mediaType: 'movie', mediaId: 91001, is4k: false };
+  const login = () => loginAs('demo@seerr.dev', 'test1234');
+  beforeEach(() =>
+    configureRadarr([
+      { id: 7, is4k: true, isDefault: true, requestPriority: 'primary' },
+      { id: 4, isDefault: true, requestPriority: 'secondary' },
+      { id: 9, is4k: true },
+    ])
+  );
+  it('preserves stock resolution and override semantics at the request route', async () => {
+    await seedUser('demo@seerr.dev', {
+      permissions:
+        Permission.REQUEST |
+        Permission.REQUEST_4K_MOVIE |
+        Permission.REQUEST_ADVANCED,
+    });
+    const agent = await login();
+    let mediaId = 93000;
+    for (const active of [false, true]) {
+      configureRadarr([
+        {
+          id: 7,
+          is4k: true,
+          isDefault: true,
+          requestPriority: active ? 'primary' : undefined,
+        },
+        { id: 4, isDefault: true },
+        { id: 9, isDefault: false },
+      ]);
+      for (const is4k of [undefined, null, false, true]) {
+        const response = await agent
+          .post('/request')
+          .send({ mediaType: 'movie', mediaId: mediaId++, is4k })
+          .expect(201);
+        assert.equal(response.body.is4k, is4k === true);
+        assert.equal(response.body.status, MediaRequestStatus.PENDING);
+        assert.equal(response.body.serverId, null);
+      }
+      for (const is4k of [undefined, null, false, true]) {
+        const response = await agent
+          .post('/request')
+          .send({
+            mediaType: 'movie',
+            mediaId: mediaId++,
+            is4k,
+            serverId: is4k === true ? 7 : 9,
+          })
+          .expect(201);
+        assert.equal(response.body.serverId, is4k === true ? 7 : 9);
+        assert.equal(response.body.status, MediaRequestStatus.PENDING);
+      }
+    }
+  });
+  it('handles a missing standard default and stale overrides without cross-resolution failover', async () => {
+    await seedUser('demo@seerr.dev', {
+      permissions: Permission.REQUEST | Permission.REQUEST_ADVANCED,
+    });
+    const agent = await login();
+    let mediaId = 95000;
+    for (const active of [false, true]) {
+      configureRadarr([
+        {
+          id: 7,
+          is4k: true,
+          isDefault: true,
+          requestPriority: active ? 'primary' : undefined,
+        },
+        { id: 9, isDefault: false },
+      ]);
+      for (const is4k of [undefined, null, false]) {
+        for (const serverId of [undefined, 7, 88]) {
+          const response = await agent
+            .post('/request')
+            .send({ mediaType: 'movie', mediaId: mediaId++, is4k, serverId });
+          assert.equal(response.status, active ? 400 : 201);
+          if (!active) {
+            assert.equal(response.body.serverId, null);
+            assert.equal(response.body.status, MediaRequestStatus.PENDING);
+          }
+        }
+      }
+    }
+  });
+  it('routes approved requests to the selected Radarr without failover', async (t) => {
+    await seedUser('demo@seerr.dev', {
+      permissions:
+        Permission.REQUEST |
+        Permission.REQUEST_4K_MOVIE |
+        Permission.REQUEST_ADVANCED,
+    });
+    const targets: number[] = [];
+    t.mock.method(RadarrAPI, 'buildUrl', (settings: RadarrSettings) => {
+      targets.push(settings.id);
+      throw new Error('injected Radarr failure');
+    });
+    const agent = await login();
+    let mediaId = 94000;
+    for (const [is4k, serverId, expected] of [
+      [undefined, undefined, 4],
+      [false, undefined, 4],
+      [true, undefined, 7],
+      [undefined, 4, 4],
+    ] as const) {
+      const response = await agent
+        .post('/request')
+        .send({ mediaType: 'movie', mediaId: mediaId++, is4k, serverId })
+        .expect(201);
+      const entity = await getRepository(MediaRequest).findOneOrFail({
+        where: { id: response.body.id },
+        relations: { media: true, requestedBy: true },
+      });
+      entity.status = MediaRequestStatus.APPROVED;
+      targets.length = 0;
+      await new MediaRequestSubscriber().sendToRadarr(
+        entity,
+        getRepository(Media).manager
+      );
+      assert.deepEqual(targets, [expected]);
+      assert.equal(entity.status, MediaRequestStatus.FAILED);
+    }
+  });
+  it('fails a stale approved override without calling another Radarr', async (t) => {
+    const send = t.mock.method(RadarrAPI, 'buildUrl', () => {
+      throw new Error('unexpected dispatch');
+    });
+    const repo = getRepository(Media);
+    const media = await repo.save(
+      new Media({
+        tmdbId: 92001,
+        mediaType: MediaType.MOVIE,
+        status: MediaStatus.UNKNOWN,
+        status4k: MediaStatus.UNKNOWN,
+      })
+    );
+    const entity = new MediaRequest({
+      media,
+      type: MediaType.MOVIE,
+      is4k: true,
+      serverId: 55,
+      status: MediaRequestStatus.APPROVED,
+      requestedBy: await getRepository(User).findOneByOrFail({ id: 2 }),
+    });
+    await new MediaRequestSubscriber().sendToRadarr(entity, repo.manager);
+    assert.equal(send.mock.callCount(), 0);
+    assert.equal(entity.status, MediaRequestStatus.FAILED);
+  });
+  it('rejects stale targets rather than substituting a default', async () => {
+    await seedUser('demo@seerr.dev', {
+      permissions: Permission.REQUEST | Permission.REQUEST_ADVANCED,
+    });
+    const agent = await login();
+    for (const serverId of [7, 88])
+      await agent
+        .post('/request')
+        .send({ ...body, serverId })
+        .expect(400);
+    getSettings().radarr = getSettings().radarr.filter((s) => s.id !== 4);
+    await agent.post('/request').send(body).expect(400);
+    assert.equal(await getRepository(MediaRequest).count(), 0);
+  });
+  it('keeps approval, per-resolution duplicate checks and an explicit override', async () => {
+    await seedUser('demo@seerr.dev', {
+      permissions:
+        Permission.REQUEST |
+        Permission.REQUEST_4K_MOVIE |
+        Permission.REQUEST_ADVANCED,
+    });
+    const agent = await login();
+    const params = {
+      ...body,
+      is4k: true,
+      serverId: 9,
+      profileId: 12,
+      rootFolder: '/custom',
+    };
+    const { body: created } = await agent
+      .post('/request')
+      .send(params)
+      .expect(201);
+    assert.equal(created.status, MediaRequestStatus.PENDING);
+    assert.equal(created.serverId, 9);
+    assert.equal(created.is4k, true);
+    assert.equal(created.profileId, 12);
+    assert.equal(created.rootFolder, '/custom');
+    await agent.post('/request').send(params).expect(409);
+    const standard = await agent.post('/request').send(body).expect(201);
+    assert.equal(standard.body.is4k, false);
+  });
+  it('does not grant 4K permission or bypass movie quota', async () => {
+    await seedUser('demo@seerr.dev', {
+      permissions: Permission.REQUEST,
+      movieQuotaLimit: 1,
+    });
+    const agent = await login();
+    await agent
+      .post('/request')
+      .send({ ...body, is4k: true })
+      .expect(403);
+    await agent.post('/request').send(body).expect(201);
+    await agent
+      .post('/request')
+      .send({ ...body, mediaId: 91004 })
+      .expect(403);
   });
 });
 

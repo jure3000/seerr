@@ -11,6 +11,7 @@ import type {
   MediaResultsResponse,
   MediaWatchDataResponse,
 } from '@server/interfaces/api/mediaInterfaces';
+import { moviePriority } from '@server/lib/moviePriority';
 import { Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
@@ -72,6 +73,19 @@ mediaRoutes.get('/', async (req, res, next) => {
     if (statusFilter) whereClause.status = statusFilter;
     if (req.query.sort === 'mediaAdded')
       whereClause.mediaAddedAt = Not(IsNull());
+  }
+
+  if (
+    req.query.filter === 'allavailable' &&
+    req.query.sort === 'mediaAdded' &&
+    String(req.query.include4k) === 'true' &&
+    moviePriority(getSettings().radarr)
+  ) {
+    whereClause = [
+      { status: statusFilter, mediaAddedAt: Not(IsNull()) },
+      { status4k: statusFilter, mediaAddedAt: Not(IsNull()) },
+    ];
+    sortFilter = { mediaAddedAt: 'DESC', id: 'DESC' };
   }
 
   try {

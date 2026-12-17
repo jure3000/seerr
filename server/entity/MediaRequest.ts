@@ -6,6 +6,7 @@ import {
 } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import type { MediaRequestBody } from '@server/interfaces/api/requestInterfaces';
+import { moviePriority } from '@server/lib/moviePriority';
 import notificationManager, { Notification } from '@server/lib/notifications';
 import overrideRules from '@server/lib/overrideRules';
 import { Permission } from '@server/lib/permissions';
@@ -35,6 +36,7 @@ import Media from './Media';
 import SeasonRequest from './SeasonRequest';
 import { User } from './User';
 
+export class MissingMovieServerError extends Error {}
 export class RequestPermissionError extends Error {}
 export class QuotaRestrictedError extends Error {}
 export class DuplicateMediaRequestError extends Error {}
@@ -282,6 +284,21 @@ export class MediaRequest {
       )
         ? requestBody.serverId
         : undefined;
+
+    if (
+      requestBody.mediaType === MediaType.MOVIE &&
+      moviePriority(settings.radarr)
+    ) {
+      const targetExists = requestsServer
+        ? requestedServiceId !== undefined
+        : settings.radarr.some(
+            (s) => s.isDefault && s.is4k === requestBody.is4k
+          );
+      if (!targetExists)
+        throw new MissingMovieServerError(
+          'No matching Radarr server for the selected resolution.'
+        );
+    }
 
     const useRequestedOptions =
       isAdvanced && (!requestsServer || requestedServiceId !== undefined);

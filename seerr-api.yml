@@ -576,6 +576,10 @@ components:
     RadarrSettings:
       type: object
       properties:
+        requestPriority:
+          type: string
+          enum: [unspecified, primary, secondary]
+          description: Optional role on a default server. Send unspecified to clear.
         id:
           type: number
           example: 0
@@ -7319,6 +7323,11 @@ paths:
                 deleted,
               ]
         - in: query
+          name: include4k
+          description: Include 4K availability for allavailable sorted by mediaAdded when priority is active.
+          schema:
+            type: boolean
+        - in: query
           name: sort
           schema:
             type: string
@@ -7497,6 +7506,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Collection'
+  /service/movie-request-priority:
+    get:
+      summary: Effective movie request preference for authenticated users
+      tags: [service]
+      responses:
+        '401':
+          description: Authentication required at API boundary
+        '403':
+          description: Authentication required
+        '200':
+          description: Null means stock routing
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [movieRequestPriority]
+                properties:
+                  movieRequestPriority:
+                    type: object
+                    nullable: true
+                    required: [primary, secondary]
+                    properties:
+                      primary:
+                        type: string
+                        enum: [standard, '4k']
+                      secondary:
+                        type: string
+                        nullable: true
+                        enum: [standard, '4k', null]
   /service/radarr:
     get:
       summary: Get non-sensitive Radarr server list

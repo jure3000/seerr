@@ -182,7 +182,7 @@ const PersonDetails = () => {
                 image={media.posterPath}
                 summary={media.overview}
                 mediaType={media.mediaType as 'movie' | 'tv'}
-                status={media.mediaInfo?.status}
+                mediaInfo={media.mediaInfo}
                 canExpand
               />
               {media.character && (
@@ -223,7 +223,7 @@ const PersonDetails = () => {
                 image={media.posterPath}
                 summary={media.overview}
                 mediaType={media.mediaType as 'movie' | 'tv'}
-                status={media.mediaInfo?.status}
+                mediaInfo={media.mediaInfo}
                 canExpand
               />
               {media.job && (

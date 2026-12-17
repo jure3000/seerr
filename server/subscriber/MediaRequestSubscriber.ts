@@ -17,6 +17,7 @@ import Media from '@server/entity/Media';
 import { MediaRequest } from '@server/entity/MediaRequest';
 import Season from '@server/entity/Season';
 import SeasonRequest from '@server/entity/SeasonRequest';
+import { moviePriority } from '@server/lib/moviePriority';
 import notificationManager, { Notification } from '@server/lib/notifications';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
@@ -204,6 +205,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
           return;
         }
 
+        const priority = moviePriority(settings.radarr);
         let radarrSettings = settings.radarr.find(
           (radarr) => radarr.isDefault && radarr.is4k === entity.is4k
         );
@@ -230,6 +232,8 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
               }
             );
           } else {
+            if (priority)
+              throw new Error('Selected Radarr server is no longer configured');
             useRequestOverrides = false;
             logger.warn(
               `Request server ID ${entity.serverId} is not a configured ${
@@ -245,6 +249,10 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         }
 
         if (!radarrSettings) {
+          if (priority)
+            throw new Error(
+              'Missing default Radarr server for selected resolution'
+            );
           logger.warn(
             `There is no default ${
               entity.is4k ? '4K ' : ''

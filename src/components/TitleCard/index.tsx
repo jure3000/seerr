@@ -8,10 +8,17 @@ import RequestModal from '@app/components/RequestModal';
 import ErrorCard from '@app/components/TitleCard/ErrorCard';
 import Placeholder from '@app/components/TitleCard/Placeholder';
 import { useIsTouch } from '@app/hooks/useIsTouch';
+import useMovieRequestPriority from '@app/hooks/useMovieRequestPriority';
+import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
 import { Permission, UserType, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
+import {
+  getCollectionRequestActions,
+  getMovieRequestActions,
+  getPosterStatus,
+} from '@app/utils/movieRequestActions';
 import { withProperties } from '@app/utils/typeHelpers';
 import { Transition } from '@headlessui/react';
 import {
@@ -22,13 +29,15 @@ import {
   StarIcon,
 } from '@heroicons/react/24/outline';
 import { MediaStatus } from '@server/constants/media';
+import type Media from '@server/entity/Media';
 import type { Watchlist } from '@server/entity/Watchlist';
+import type { Collection } from '@server/models/Collection';
 import type { MediaType } from '@server/models/Search';
 import axios from 'axios';
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
-import { mutate } from 'swr';
+import useSWR, { mutate } from 'swr';
 
 interface TitleCardProps {
   id: number;
@@ -38,7 +47,10 @@ interface TitleCardProps {
   title: string;
   userScore?: number;
   mediaType: MediaType;
-  status?: MediaStatus;
+  mediaInfo?: Pick<
+    Media,
+    'status' | 'status4k' | 'requests' | 'downloadStatus4k'
+  >;
   canExpand?: boolean;
   inProgress?: boolean;
   isAddedToWatchlist?: number | boolean;
@@ -61,18 +73,32 @@ const TitleCard = ({
   summary,
   year,
   title,
-  status,
+  mediaInfo,
   mediaType,
   isAddedToWatchlist = false,
   inProgress = false,
   canExpand = false,
   mutateParent,
 }: TitleCardProps) => {
+  const priority = useMovieRequestPriority();
+  const { currentSettings } = useSettings();
+  const { status, status4k } = mediaInfo ?? {};
   const isTouch = useIsTouch();
   const intl = useIntl();
   const { user, hasPermission } = useUser();
+  const { data: collection, mutate: refreshCollection } = useSWR<Collection>(
+    priority && mediaType === 'collection' ? `/api/v1/collection/${id}` : null
+  );
   const [isUpdating, setIsUpdating] = useState(false);
   const [currentStatus, setCurrentStatus] = useState(status);
+  const [currentStatus4k, setCurrentStatus4k] = useState(status4k);
+  const [request4k, setRequest4k] = useState(false);
+  const posterStatus = getPosterStatus(
+    mediaType,
+    !!priority,
+    currentStatus,
+    currentStatus4k
+  );
   const [showDetail, setShowDetail] = useState(false);
   const [showRequestModal, setShowRequestModal] = useState(false);
   const { addToast } = useToasts();
@@ -90,10 +116,23 @@ const TitleCard = ({
     setCurrentStatus(status);
   }, [status]);
 
-  const requestComplete = useCallback((newStatus: MediaStatus) => {
-    setCurrentStatus(newStatus);
-    setShowRequestModal(false);
-  }, []);
+  useEffect(() => {
+    setCurrentStatus4k(status4k);
+  }, [status4k]);
+
+  const requestComplete = useCallback(
+    (newStatus: MediaStatus) => {
+      if (request4k) {
+        setCurrentStatus4k(newStatus);
+      } else {
+        setCurrentStatus(newStatus);
+      }
+      setShowRequestModal(false);
+      if (priority && mediaType === 'movie') mutateParent?.();
+      if (priority && mediaType === 'collection') refreshCollection();
+    },
+    [request4k, priority, mediaType, mutateParent, refreshCollection]
+  );
 
   const requestUpdating = useCallback(
     (status: boolean) => setIsUpdating(status),
@@ -195,6 +234,7 @@ const TitleCard = ({
           { appearance: 'success', autoDismiss: true }
         );
         setCurrentStatus(MediaStatus.BLOCKLISTED);
+        if (priority && mediaType === 'collection') refreshCollection();
         if (mutateParent) {
           mutateParent();
         }
@@ -235,6 +275,7 @@ const TitleCard = ({
       try {
         if (mediaType === 'collection') {
           const res = await axios.delete(`/api/v1/blocklist/collection/${id}`);
+          if (priority && res.status === 204) refreshCollection();
 
           if (res.status === 204) {
             addToast(
@@ -300,15 +341,44 @@ const TitleCard = ({
 
   const closeModal = useCallback(() => setShowRequestModal(false), []);
 
-  const showRequestButton = hasPermission(
-    [
-      Permission.REQUEST,
-      mediaType === 'movie' || mediaType === 'collection'
-        ? Permission.REQUEST_MOVIE
-        : Permission.REQUEST_TV,
-    ],
-    { type: 'or' }
-  );
+  const quickAction =
+    priority && mediaType === 'collection'
+      ? getCollectionRequestActions(
+          priority.primary,
+          hasPermission,
+          currentSettings.movie4kEnabled,
+          collection?.parts.map((part) => part.mediaInfo),
+          priority.availableResolutions
+        )[0]
+      : priority && mediaType === 'movie'
+        ? getMovieRequestActions(
+            priority.primary,
+            hasPermission,
+            currentSettings.movie4kEnabled,
+            {
+              status: currentStatus,
+              status4k: currentStatus4k,
+              requests: mediaInfo?.requests,
+            },
+            priority.availableResolutions,
+            'poster'
+          )[0]
+        : undefined;
+  const showRequestButton =
+    priority && (mediaType === 'movie' || mediaType === 'collection')
+      ? !!quickAction
+      : (!currentStatus ||
+          currentStatus === MediaStatus.UNKNOWN ||
+          currentStatus === MediaStatus.DELETED) &&
+        hasPermission(
+          [
+            Permission.REQUEST,
+            mediaType === 'movie' || mediaType === 'collection'
+              ? Permission.REQUEST_MOVIE
+              : Permission.REQUEST_TV,
+          ],
+          { type: 'or' }
+        );
 
   const showHideButton = hasPermission([Permission.MANAGE_BLOCKLIST], {
     type: 'or',
@@ -323,6 +393,8 @@ const TitleCard = ({
       <RequestModal
         tmdbId={id}
         show={showRequestModal}
+        is4k={request4k}
+        showResolution
         type={
           mediaType === 'movie'
             ? 'movie'
@@ -456,12 +528,19 @@ const TitleCard = ({
                   </Button>
                 </Tooltip>
               )}
-            {currentStatus && currentStatus !== MediaStatus.UNKNOWN && (
+            {posterStatus && posterStatus !== MediaStatus.UNKNOWN && (
               <div className="flex flex-col items-center gap-1">
                 <div className="pointer-events-none z-40 flex">
                   <StatusBadgeMini
-                    status={currentStatus}
-                    inProgress={inProgress}
+                    status={posterStatus}
+                    inProgress={
+                      priority && posterStatus === MediaStatus.AVAILABLE
+                        ? false
+                        : inProgress ||
+                          (!!priority &&
+                            mediaType === 'movie' &&
+                            !!mediaInfo?.downloadStatus4k?.length)
+                    }
                     shrink
                   />
                 </div>
@@ -511,12 +590,7 @@ const TitleCard = ({
                 <div className="flex h-full w-full items-end">
                   <div
                     className={`px-2 text-white ${
-                      !showRequestButton ||
-                      (currentStatus &&
-                        currentStatus !== MediaStatus.UNKNOWN &&
-                        currentStatus !== MediaStatus.DELETED)
-                        ? 'pb-2'
-                        : 'pb-11'
+                      !showRequestButton ? 'pb-2' : 'pb-11'
                     }`}
                   >
                     {year && <div className="text-sm font-medium">{year}</div>}
@@ -537,13 +611,7 @@ const TitleCard = ({
                     <div
                       className="whitespace-normal text-xs"
                       style={{
-                        WebkitLineClamp:
-                          !showRequestButton ||
-                          (currentStatus &&
-                            currentStatus !== MediaStatus.UNKNOWN &&
-                            currentStatus !== MediaStatus.DELETED)
-                            ? 5
-                            : 3,
+                        WebkitLineClamp: !showRequestButton ? 5 : 3,
                         display: '-webkit-box',
                         overflow: 'hidden',
                         WebkitBoxOrient: 'vertical',
@@ -557,23 +625,29 @@ const TitleCard = ({
               </Link>
 
               <div className="absolute bottom-0 left-0 right-0 flex justify-between px-2 py-2">
-                {showRequestButton &&
-                  (!currentStatus ||
-                    currentStatus === MediaStatus.UNKNOWN ||
-                    currentStatus === MediaStatus.DELETED) && (
-                    <Button
-                      buttonType="primary"
-                      buttonSize="sm"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setShowRequestModal(true);
-                      }}
-                      className="h-7 w-full"
-                    >
-                      <ArrowDownTrayIcon />
-                      <span>{intl.formatMessage(globalMessages.request)}</span>
-                    </Button>
-                  )}
+                {showRequestButton && (
+                  <Button
+                    buttonType="primary"
+                    buttonSize="sm"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setRequest4k(quickAction === '4k');
+                      setShowRequestModal(true);
+                    }}
+                    className="h-7 w-full"
+                  >
+                    <ArrowDownTrayIcon />
+                    <span>
+                      {intl.formatMessage(
+                        quickAction === '4k'
+                          ? globalMessages.request4k
+                          : quickAction === 'standard'
+                            ? globalMessages.requestStandard
+                            : globalMessages.request
+                      )}
+                    </span>
+                  </Button>
+                )}
               </div>
             </div>
           </Transition>

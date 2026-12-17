@@ -11,6 +11,7 @@ import {
   BlocklistedMediaError,
   DuplicateMediaRequestError,
   MediaRequest,
+  MissingMovieServerError,
   NoSeasonsAvailableError,
   QuotaRestrictedError,
   RequestPermissionError,
@@ -334,6 +335,8 @@ requestRoutes.post<never, MediaRequest, MediaRequestBody>(
           return next({ status: 403, message: error.message });
         case DuplicateMediaRequestError:
           return next({ status: 409, message: error.message });
+        case MissingMovieServerError:
+          return next({ status: 400, message: error.message });
         case NoSeasonsAvailableError:
           return next({ status: 202, message: error.message });
         case BlocklistedMediaError:

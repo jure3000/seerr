@@ -9,6 +9,7 @@ import RequestModal from '@app/components/RequestModal';
 import Slider from '@app/components/Slider';
 import StatusBadge from '@app/components/StatusBadge';
 import TitleCard from '@app/components/TitleCard';
+import useMovieRequestPriority from '@app/hooks/useMovieRequestPriority';
 import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
 import { Permission, useUser } from '@app/hooks/useUser';
@@ -37,6 +38,7 @@ const messages = defineMessages('components.CollectionDetails', {
   removefromblocklistpartialcount:
     '{removeLabel} ({count, plural, one {# movie} other {# movies}})',
   requestcollection: 'Request Collection',
+  requestcollectionstandard: 'Request Collection (Standard)',
   requestcollection4k: 'Request Collection in 4K',
 });
 
@@ -47,6 +49,7 @@ interface CollectionDetailsProps {
 const CollectionDetails = ({ collection }: CollectionDetailsProps) => {
   const intl = useIntl();
   const router = useRouter();
+  const priority = useMovieRequestPriority();
   const settings = useSettings();
   const { hasPermission } = useUser();
   const [requestModal, setRequestModal] = useState(false);
@@ -235,6 +238,11 @@ const CollectionDetails = ({ collection }: CollectionDetailsProps) => {
         part.mediaInfo.status4k === MediaStatus.UNKNOWN
     ).length > 0;
 
+  const firstIs4k =
+    hasRequestable4k && (!hasRequestable || priority?.primary === '4k');
+  const standardLabel = priority
+    ? messages.requestcollectionstandard
+    : messages.requestcollection;
   const blocklistVisibility = hasPermission(
     [Permission.MANAGE_BLOCKLIST, Permission.VIEW_BLOCKLIST],
     { type: 'or' }
@@ -436,16 +444,14 @@ const CollectionDetails = ({ collection }: CollectionDetailsProps) => {
               buttonType="primary"
               onClick={() => {
                 setRequestModal(true);
-                setIs4k(!hasRequestable);
+                setIs4k(firstIs4k);
               }}
               text={
                 <>
                   <ArrowDownTrayIcon />
                   <span>
                     {intl.formatMessage(
-                      hasRequestable
-                        ? messages.requestcollection
-                        : messages.requestcollection4k
+                      firstIs4k ? messages.requestcollection4k : standardLabel
                     )}
                   </span>
                 </>
@@ -456,12 +462,14 @@ const CollectionDetails = ({ collection }: CollectionDetailsProps) => {
                   buttonType="primary"
                   onClick={() => {
                     setRequestModal(true);
-                    setIs4k(true);
+                    setIs4k(!firstIs4k);
                   }}
                 >
                   <ArrowDownTrayIcon />
                   <span>
-                    {intl.formatMessage(messages.requestcollection4k)}
+                    {intl.formatMessage(
+                      firstIs4k ? standardLabel : messages.requestcollection4k
+                    )}
                   </span>
                 </ButtonWithDropdown.Item>
               )}
@@ -499,7 +507,7 @@ const CollectionDetails = ({ collection }: CollectionDetailsProps) => {
               id={title.id}
               isAddedToWatchlist={title.mediaInfo?.watchlists?.length ?? 0}
               image={title.posterPath}
-              status={title.mediaInfo?.status}
+              mediaInfo={title.mediaInfo}
               summary={title.overview}
               title={title.title}
               userScore={title.voteAverage}
