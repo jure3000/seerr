@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { it } from 'node:test';
 
-it('places the priority helper under the selector with explicit left alignment', () => {
+it('places the priority helper inside its label using the native layout', () => {
   const source = readFileSync(
     'src/components/Settings/RadarrModal/index.tsx',
     'utf8'
   );
-  assert.match(source, /id="priorityHelp" className="label-tip text-left"/);
+  assert.match(
+    source,
+    /<label htmlFor="requestPriority" className="text-label">\s*\{intl\.formatMessage\(messages\.requestPriority\)\}\s*<span id="priorityHelp" className="label-tip">\s*\{intl\.formatMessage\(messages\.priorityHelp\)\}\s*<\/span>\s*<\/label>/
+  );
 });
 
 it('invalidates cached Radarr service details on save and delete even without subscribers', () => {

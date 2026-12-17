@@ -399,6 +399,9 @@ const RadarrModal = ({
                 <div className="form-row">
                   <label htmlFor="requestPriority" className="text-label">
                     {intl.formatMessage(messages.requestPriority)}
+                    <span id="priorityHelp" className="label-tip">
+                      {intl.formatMessage(messages.priorityHelp)}
+                    </span>
                   </label>
                   <div className="form-input-area">
                     <div className="form-input-field">
@@ -418,9 +421,6 @@ const RadarrModal = ({
                         )}
                       </Field>
                     </div>
-                    <span id="priorityHelp" className="label-tip text-left">
-                      {intl.formatMessage(messages.priorityHelp)}
-                    </span>
                     <div id="priorityError" role="alert" className="error">
                       {errors.requestPriority}
                     </div>
